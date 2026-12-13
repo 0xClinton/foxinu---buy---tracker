@@ -1,0 +1,11 @@
+{
+  "name": "solana-buy-tracker",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": { "start": "node index.js" },
+  "dependencies": {
+    "telegraf": "^4.16.3",
+    "axios": "^1.7.9",
+    "dotenv": "^16.4.5"
+  }
+}
