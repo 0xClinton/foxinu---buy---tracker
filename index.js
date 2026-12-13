@@ -1,47 +1,93 @@
-// Solana Buy Tracker - FINU - Tracker only, no buying
+// FINU Whale Tracker - Only wallets holding $10k+
 require('dotenv').config();
 const { Telegraf } = require('telegraf');
 const axios = require('axios');
 
 const bot = new Telegraf(process.env.BOT_TOKEN);
 const FINU_MINT = "3roGjzv4TeaWFN8VN6hfUKAsmoVUrYmmB2Dz3NYF1GAA";
+const WHALE_MIN_USD = 10000; // $10k in wallet
 
-let lastBuys = 0;
-let lastPrice = 0;
 let chatId = null;
+let seenTx = new Set();
 
-async function checkFINU() {
-  if (!chatId) return;
+async function getWalletValueUSD(wallet) {
   try {
-    const res = await axios.get(`https://api.dexscreener.com/latest/dex/tokens/${FINU_MINT}`);
-    const pair = res.data.pairs?.[0];
-    if (!pair) return;
+    // 1. Get SOL balance + FINU balance via Solana RPC (free, no key)
+    const rpc = "https://api.mainnet-beta.solana.com";
+    
+    // SOL balance
+    const solRes = await axios.post(rpc, {
+      jsonrpc: "2.0", id: 1, method: "getBalance",
+      params: [wallet]
+    });
+    const solLamports = solRes.data.result?.value || 0;
+    const solBalance = solLamports / 1e9;
 
-    const price = parseFloat(pair.priceUsd || 0);
-    const buys24h = pair.txns?.h24?.buys || 0;
-    const volume24h = pair.volume?.h24 || 0;
+    // SOL price
+    const solPriceRes = await axios.get("https://api.dexscreener.com/latest/dex/tokens/So11111111111111111111111111111111111111112");
+    const solPrice = parseFloat(solPriceRes.data.pairs?.[0]?.priceUsd || 200);
 
-    // First run - just save, don't alert
-    if (lastBuys === 0) {
-      lastBuys = buys24h;
-      lastPrice = price;
-      return;
+    // FINU balance
+    const finuRes = await axios.post(rpc, {
+      jsonrpc: "2.0", id: 1, method: "getTokenAccountsByOwner",
+      params: [wallet, { mint: FINU_MINT }, { encoding: "jsonParsed" }]
+    });
+    let finuBalance = 0;
+    const accounts = finuRes.data.result?.value || [];
+    for (let acc of accounts) {
+      finuBalance += parseFloat(acc.account.data.parsed.info.tokenAmount.uiAmount || 0);
     }
 
-    // New buy detected
-    if (buys24h > lastBuys) {
-      const newBuys = buys24h - lastBuys;
-      await bot.telegram.sendMessage(chatId,
-        `🟢 NEW BUY - $FINU (Fox Inu)\n\n` +
-        `New buys: ${newBuys}\n` +
-        `Price: $${price.toFixed(6)}\n` +
-        `Volume 24h: $${volume24h.toLocaleString()}\n` +
-        `Buys 24h: ${buys24h}\n\n` +
-        `🔗 https://dexscreener.com/solana/${pair.pairAddress}\n` +
-        `🔗 https://solscan.io/token/${FINU_MINT}`
-      );
-      lastBuys = buys24h;
-      lastPrice = price;
+    // FINU price
+    const finuRes2 = await axios.get(`https://api.dexscreener.com/latest/dex/tokens/${FINU_MINT}`);
+    const finuPrice = parseFloat(finuRes2.data.pairs?.[0]?.priceUsd || 0);
+
+    const totalUSD = (solBalance * solPrice) + (finuBalance * finuPrice);
+    return { totalUSD, solBalance, finuBalance, solPrice, finuPrice };
+  } catch (e) {
+    console.log("Wallet check error:", e.message);
+    return { totalUSD: 0, solBalance: 0, finuBalance: 0 };
+  }
+}
+
+async function checkWhaleBuys() {
+  if (!chatId) return;
+  try {
+    // Get latest transfers for FINU from Solscan public API
+    const res = await axios.get(`https://public-api.solscan.io/token/transfer`, {
+      params: { token: FINU_MINT, limit: 10, offset: 0 }
+    });
+    const transfers = res.data?.data || [];
+
+    for (let tx of transfers) {
+      const sig = tx.signature;
+      if (seenTx.has(sig)) continue;
+      seenTx.add(sig);
+      if (seenTx.size > 100) seenTx = new Set([...seenTx].slice(-50));
+
+      const buyer = tx.owner; // wallet that received FINU = buyer
+      if (!buyer) continue;
+
+      const wallet = await getWalletValueUSD(buyer);
+      const buyAmountFINU = parseFloat(tx.amount || 0) / 1e9; // FINU has 9 decimals
+      const buyUSD = buyAmountFINU * wallet.finuPrice;
+
+      // ONLY alert if wallet holds $10k+
+      if (wallet.totalUSD >= WHALE_MIN_USD) {
+        await bot.telegram.sendMessage(chatId,
+          `🐋 WHALE BUY - $FINU\n\n` +
+          `Buy: ${buyAmountFINU.toLocaleString()} FINU (~$${buyUSD.toFixed(2)})\n` +
+          `Wallet holds: $${wallet.totalUSD.toLocaleString(undefined, {maximumFractionDigits: 0})}\n` +
+          `Wallet FINU: ${wallet.finuBalance.toLocaleString()} FINU\n` +
+          `Wallet SOL: ${wallet.solBalance.toFixed(2)} SOL\n` +
+          `FINU Price: $${wallet.finuPrice.toFixed(6)}\n\n` +
+          `Wallet: \`${buyer}\`\n` +
+          `🔗 https://solscan.io/account/${buyer}\n` +
+          `🔗 https://solscan.io/tx/${sig}`
+        );
+      } else {
+        console.log(`Skipped small wallet: $${wallet.totalUSD.toFixed(0)} - ${buyer}`);
+      }
     }
   } catch (e) {
     console.log("Check error:", e.message);
@@ -51,37 +97,28 @@ async function checkFINU() {
 bot.start((ctx) => {
   chatId = ctx.chat.id;
   ctx.reply(
-    `👋 Fox Inu Buy Tracker ON\n\n` +
+    `🐋 FINU Whale Tracker ON\n\n` +
     `Tracking: $FINU\n` +
-    `Mint: ${FINU_MINT}\n\n` +
-    `I will alert you here when new buys happen.\n` +
-    `Commands:\n` +
-    `/start - Start tracking\n` +
-    `/status - Check price now\n` +
-    `/stop - Stop alerts`
+    `Filter: Only wallets holding $10,000+\n` +
+    `I will ONLY alert for whale buys.\n\n` +
+    `/status - Check price\n` +
+    `/stop - Stop`
   );
-  checkFINU();
 });
 
 bot.command('status', async (ctx) => {
   try {
     const res = await axios.get(`https://api.dexscreener.com/latest/dex/tokens/${FINU_MINT}`);
     const pair = res.data.pairs?.[0];
-    ctx.reply(`📊 $FINU Status\nPrice: $${parseFloat(pair.priceUsd).toFixed(6)}\nMarket Cap: $${Number(pair.fdv).toLocaleString()}\nLiquidity: $${Number(pair.liquidity.usd).toLocaleString()}\nBuys 24h: ${pair.txns.h24.buys} | Sells 24h: ${pair.txns.h24.sells}`);
-  } catch { ctx.reply("Can't fetch price right now, try again."); }
+    ctx.reply(`📊 $FINU\nPrice: $${parseFloat(pair.priceUsd).toFixed(6)}\nBuys 24h: ${pair.txns.h24.buys} | Sells: ${pair.txns.h24.sells}`);
+  } catch { ctx.reply("Can't fetch now."); }
 });
 
-bot.command('stop', (ctx) => {
-  chatId = null;
-  ctx.reply("⏹️ Stopped. Send /start to resume.");
-});
+bot.command('stop', (ctx) => { chatId = null; ctx.reply("⏹️ Stopped."); });
 
 bot.launch();
-console.log("Bot running...");
+console.log("Whale bot running...");
+setInterval(checkWhaleBuys, 30 * 1000);
 
-// Check every 30 seconds
-setInterval(checkFINU, 30 * 1000);
-
-// For Render (needs a port)
 const http = require('http');
-http.createServer((req, res) => res.end("FINU Tracker Running")).listen(process.env.PORT || 3000);
+http.createServer((req, res) => res.end("FINU Whale Tracker Running")).listen(process.env.PORT || 3000);
