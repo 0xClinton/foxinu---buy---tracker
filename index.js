@@ -84,17 +84,40 @@ async function getWallet(wallet) {
 async function checkBuys() {
   if (chatIds.size === 0) return;
   try {
-    const res = await axios.get("https://public-api.solscan.io/token/transfer", { params: { token: FINU_MINT, limit: 10, offset: 0 } });
-    const list = res.data.data || [];
-    for (let i = 0; i < list.length; i++) {
-      const tx = list[i];
-      const sig = tx.signature;
+    const rpc = "https://api.mainnet-beta.solana.com";
+    const sigRes = await axios.post(rpc, { jsonrpc: "2.0", id: 1, method: "getSignaturesForAddress", params: [FINU_MINT, { limit: 10 }] });
+    const sigs = sigRes.data.result || [];
+    for (let i = 0; i < sigs.length; i++) {
+      const sig = sigs[i].signature;
       if (seenTx.has(sig)) continue;
       seenTx.add(sig);
-      const buyer = tx.owner;
-      if (!buyer) continue;
+      if (seenTx.size > 200) seenTx = new Set([...seenTx].slice(-100));
+      const txRes = await axios.post(rpc, { jsonrpc: "2.0", id: 1, method: "getTransaction", params: [sig, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 }] });
+      const txData = txRes.data.result;
+      if (!txData || !txData.meta) continue;
+      const pre = txData.meta.preTokenBalances || [];
+      const post = txData.meta.postTokenBalances || [];
+      let buyer = null;
+      let buyAmt = 0;
+      for (let j = 0; j < post.length; j++) {
+        const p = post[j];
+        if (p.mint !== FINU_MINT) continue;
+        let beforeAmt = 0;
+        for (let k = 0; k < pre.length; k++) {
+          if (pre[k].accountIndex === p.accountIndex) {
+            beforeAmt = parseFloat(pre[k].uiTokenAmount.uiAmount || 0);
+          }
+        }
+        const afterAmt = parseFloat(p.uiTokenAmount.uiAmount || 0);
+        const diff = afterAmt - beforeAmt;
+        if (diff > 0) {
+          buyAmt = diff;
+          buyer = p.owner;
+          break;
+        }
+      }
+      if (!buyer || buyAmt <= 0) continue;
       const w = await getWallet(buyer);
-      const buyAmt = parseFloat(tx.amount || 0) / 1000000000;
       const buyUSD = buyAmt * w.finuPrice;
       const isWhale = w.total >= WHALE_MIN;
       const title = isWhale ? "WHALE BUY FINU" : "NEW BUY FINU";
