@@ -7,9 +7,25 @@ const FINU_MINT = "3roGjzv4TeaWFN8VN6hfUKAsmoVUrYmmB2Dz3NYF1GAA";
 const WHALE_MIN = 10000;
 let chatIds = new Set();
 let seenTx = new Set();
+let cachedPair = null;
+let cachedTime = 0;
+bot.telegram.setMyCommands([
+  { command: "start", description: "WELCOME TO FOX INU BOT" },
+  { command: "ca", description: "Copy contract address" },
+  { command: "price", description: "Live FINU price" },
+  { command: "status", description: "Full FINU status" },
+  { command: "raid", description: "Get shill text to raid" },
+  { command: "buy", description: "How to buy FINU" }
+]);
 async function getPair() {
+  const now = Date.now();
+  if (cachedPair && (now - cachedTime) < 30000) {
+    return cachedPair;
+  }
   const res = await axios.get("https://api.dexscreener.com/latest/dex/tokens/" + FINU_MINT);
-  return res.data.pairs[0];
+  cachedPair = res.data.pairs[0];
+  cachedTime = now;
+  return cachedPair;
 }
 function fmt(n) {
   if (!n) return "$0";
@@ -21,17 +37,28 @@ async function sendStatus(ctx) {
   try {
     const pair = await getPair();
     const price = parseFloat(pair.priceUsd);
-    const msg = "FOX INU FINU Price\n\n" + "Price: $" + price.toFixed(6) + "\n" + "1h: " + pair.priceChange.h1.toFixed(2) + "% | 24h: " + pair.priceChange.h24.toFixed(2) + "%\n\n" + "Market Cap: " + fmt(pair.fdv) + "\n" + "Liquidity: " + fmt(pair.liquidity.usd) + "\n" + "Volume 24h: " + fmt(pair.volume.h24) + "\n" + "Buys 24h: " + pair.txns.h24.buys + " | Sells 24h: " + pair.txns.h24.sells;
+    const msg = "FOX INU FINU Price\n\n" + "Price: $" + price.toFixed(6) + "\n" + "1h: " + pair.priceChange.h1.toFixed(2) + "% | 24h: " + pair.priceChange.h24.toFixed(2) + "%\n\n" + "Market Cap: " + fmt(pair.fdv) + "\n" + "Liquidity: " + fmt(pair.liquidity.usd) + "\n" + "Volume 24h: " + fmt(pair.volume.h24) + "\n" + "Buys 24h: " + pair.txns.h24.buys + " | Sells 24h: " + pair.txns.h24.sells + "\n" + "Buys 1h: " + pair.txns.h1.buys + " | Sells 1h: " + pair.txns.h1.sells;
     await ctx.reply(msg);
   } catch (e) {
-    ctx.reply("Cant fetch now, try again in 30s.");
+    if (cachedPair) {
+      const pair = cachedPair;
+      const price = parseFloat(pair.priceUsd);
+      await ctx.reply("FOX INU FINU Price (cached)\n\nPrice: $" + price.toFixed(6) + "\nMarket Cap: " + fmt(pair.fdv));
+    } else {
+      await ctx.reply("Busy now, try again in 10s.");
+    }
   }
 }
 async function sendCA(ctx) {
   await ctx.replyWithHTML("FOX INU CA - Tap to copy:\n<code>" + FINU_MINT + "</code>");
 }
 function getRaidText() {
-  return "FOX INU $FINU - THE FOX IS LOOSE\n\n" + "You are still early. The pack is forming. The chart has not even started.\n\n" + "This is not another dead meme. This is a MOVEMENT.\n\n" + "Why apes are buying FINU:\n" + "- Fox meta is next. Dogs had their run.\n" + "- Low cap = room to run 10x, 50x, 100x\n" + "- Whales are watching. Buys are printing.\n" + "- Community is loud, active, and hungry\n\n" + "You can watch it pump. Or you can BE the pump.\n\n" + "APE IN NOW. JOIN THE PACK.\n\n" + "CA: " + FINU_MINT + "\n" + "Chart: https://dexscreener.com/solana/" + FINU_MINT + "\n" + "Buy: https://jup.ag/swap/SOL-" + FINU_MINT;
+  return "FOX INU $FINU - THE FOX IS LOOSE\n\n" + "You are still early. The pack is forming. The chart has not even started.\n\n" + "This is not another dead meme. This is a MOVEMENT.\n\n" + "Why apes are buying FINU:\n" + "- Fox meta is next. Dogs had their run.\n" + "- Low cap = room to run\n" + "- Whales are watching. Buys are printing.\n" + "- Community is loud, active, and hungry\n\n" + "You can watch it pump. Or you can BE the pump.\n\n" + "APE IN NOW. JOIN THE PACK.\n\n" + "CA: " + FINU_MINT + "\n" + "Chart: https://dexscreener.com/solana/" + FINU_MINT + "\n" + "Buy: https://jup.ag/swap/SOL-" + FINU_MINT;
+}
+async function sendBuy(ctx) {
+  const msg = "HOW TO BUY FOX INU - $FINU\n\n" + "1. Copy CA with /ca\n" + "2. Open Phantom or Solflare\n" + "3. Swap SOL for FINU on Jupiter\n\n" + "BUY HERE:\n" + "https://jup.ag/swap/SOL-" + FINU_MINT + "\n\n" + "CHART HERE:\n" + "https://dexscreener.com/solana/" + FINU_MINT;
+  await ctx.reply(msg);
+  await ctx.replyWithHTML("CA - Tap to copy:\n<code>" + FINU_MINT + "</code>");
 }
 async function getWallet(wallet) {
   try {
@@ -85,7 +112,7 @@ bot.start(async (ctx) => {
   try {
     const pair = await getPair();
     const price = parseFloat(pair.priceUsd);
-    const welcome = "WELCOME TO FOX INU BOT\n\n" + "Tracking Fox Inu FINU on Solana\n\n" + "Price Now: $" + price.toFixed(6) + "\n" + "Market Cap: " + fmt(pair.fdv) + "\n" + "Liquidity: " + fmt(pair.liquidity.usd) + "\n" + "Volume 24h: " + fmt(pair.volume.h24) + "\n" + "Buys 24h: " + pair.txns.h24.buys + " | Sells: " + pair.txns.h24.sells + "\n\n" + "Commands:\n" + "/status Price\n" + "/price Price\n" + "/ca Contract\n" + "/raid Shill text";
+    const welcome = "WELCOME TO FOX INU BOT\n\n" + "Tracking Fox Inu FINU on Solana\n\n" + "Price Now: $" + price.toFixed(6) + "\n" + "Market Cap: " + fmt(pair.fdv) + "\n" + "Liquidity: " + fmt(pair.liquidity.usd) + "\n" + "Volume 24h: " + fmt(pair.volume.h24) + "\n" + "Buys 24h: " + pair.txns.h24.buys + " | Sells: " + pair.txns.h24.sells + "\n\n" + "Commands:\n" + "/status Price\n" + "/price Price\n" + "/ca Contract\n" + "/buy How to buy\n" + "/raid Shill text";
     await ctx.reply(welcome);
     await ctx.replyWithHTML("Tap CA below to copy:\n<code>" + FINU_MINT + "</code>");
   } catch (e) {
@@ -102,6 +129,9 @@ bot.command("price", async (ctx) => {
 });
 bot.command("ca", async (ctx) => {
   await sendCA(ctx);
+});
+bot.command("buy", async (ctx) => {
+  await sendBuy(ctx);
 });
 bot.command("raid", async (ctx) => {
   await ctx.reply(getRaidText());
