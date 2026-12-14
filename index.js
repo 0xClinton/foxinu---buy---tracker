@@ -5,7 +5,7 @@ const axios = require("axios");
 const bot = new Telegraf.Telegraf(process.env.BOT_TOKEN);
 const FINU_MINT = "3roGjzv4TeaWFN8VN6hfUKAsmoVUrYmmB2Dz3NYF1GAA";
 const WHALE_MIN = 10000;
-let chatId = null;
+let chatIds = new Set();
 let seenTx = new Set();
 async function getPair() {
   const res = await axios.get("https://api.dexscreener.com/latest/dex/tokens/" + FINU_MINT);
@@ -21,7 +21,7 @@ async function sendStatus(ctx) {
   try {
     const pair = await getPair();
     const price = parseFloat(pair.priceUsd);
-    const msg = "FOX INU FINU Full Status\n\n" + "Price: $" + price.toFixed(6) + "\n" + "1h: " + pair.priceChange.h1.toFixed(2) + "% | 24h: " + pair.priceChange.h24.toFixed(2) + "%\n\n" + "Market Cap: " + fmt(pair.fdv) + "\n" + "Liquidity: " + fmt(pair.liquidity.usd) + "\n" + "Volume 24h: " + fmt(pair.volume.h24) + "\n" + "Buys 24h: " + pair.txns.h24.buys + " | Sells 24h: " + pair.txns.h24.sells + "\n" + "Buys 1h: " + pair.txns.h1.buys + " | Sells 1h: " + pair.txns.h1.sells + "\n\n" + "Whale Alert: Wallets holding 10000 USD+\n" + "Alerts: ALL buys\n\n" + "Mint: " + FINU_MINT;
+    const msg = "FOX INU FINU Full Status\n\n" + "Price: $" + price.toFixed(6) + "\n" + "1h: " + pair.priceChange.h1.toFixed(2) + "% | 24h: " + pair.priceChange.h24.toFixed(2) + "%\n\n" + "Market Cap: " + fmt(pair.fdv) + "\n" + "Liquidity: " + fmt(pair.liquidity.usd) + "\n" + "Volume 24h: " + fmt(pair.volume.h24) + "\n" + "Buys 24h: " + pair.txns.h24.buys + " | Sells 24h: " + pair.txns.h24.sells + "\n" + "Buys 1h: " + pair.txns.h1.buys + " | Sells 1h: " + pair.txns.h1.sells + "\n\n" + "Whale Alert: Wallets holding 10000 USD+\n" + "Alerts: ALL buys";
     await ctx.reply(msg);
   } catch (e) {
     ctx.reply("Cant fetch now, try again in 30s.");
@@ -49,7 +49,7 @@ async function getWallet(wallet) {
   }
 }
 async function checkBuys() {
-  if (!chatId) return;
+  if (chatIds.size === 0) return;
   try {
     const res = await axios.get("https://public-api.solscan.io/token/transfer", { params: { token: FINU_MINT, limit: 10, offset: 0 } });
     const list = res.data.data || [];
@@ -65,29 +65,41 @@ async function checkBuys() {
       const buyUSD = buyAmt * w.finuPrice;
       const isWhale = w.total >= WHALE_MIN;
       const title = isWhale ? "WHALE BUY FINU" : "NEW BUY FINU";
-      await bot.telegram.sendMessage(chatId, title + "\n\nBuy: " + buyAmt.toLocaleString() + " FINU about $" + buyUSD.toFixed(2) + "\nWallet holds: $" + w.total.toFixed(0) + "\nWallet FINU: " + w.finuBal.toLocaleString() + "\nWallet SOL: " + w.solBal.toFixed(2) + "\nPrice: $" + w.finuPrice.toFixed(6) + "\n\nWallet: " + buyer + "\nhttps://solscan.io/tx/" + sig);
+      const msg = title + "\n\nBuy: " + buyAmt.toLocaleString() + " FINU about $" + buyUSD.toFixed(2) + "\nWallet holds: $" + w.total.toFixed(0) + "\nWallet FINU: " + w.finuBal.toLocaleString() + "\nWallet SOL: " + w.solBal.toFixed(2) + "\nPrice: $" + w.finuPrice.toFixed(6) + "\n\nWallet: " + buyer + "\nhttps://solscan.io/tx/" + sig;
+      for (const id of chatIds) {
+        try { await bot.telegram.sendMessage(id, msg); } catch (e) {}
+      }
     }
   } catch (e) {
     console.log("Check error: " + e.message);
   }
 }
 bot.start(async (ctx) => {
-  chatId = ctx.chat.id;
+  chatIds.add(ctx.chat.id);
   try {
     const pair = await getPair();
     const price = parseFloat(pair.priceUsd);
-    const welcome = "Welcome to FINU Tracker\n\n" + "Tracking Fox Inu FINU on Solana\n\n" + "Price Now: $" + price.toFixed(6) + "\n" + "Market Cap: " + fmt(pair.fdv) + "\n" + "Liquidity: " + fmt(pair.liquidity.usd) + "\n" + "Volume 24h: " + fmt(pair.volume.h24) + "\n" + "Buys 24h: " + pair.txns.h24.buys + " | Sells: " + pair.txns.h24.sells + "\n\n" + "You will get:\n" + "Alert for EVERY new buy\n" + "WHALE tag if wallet holds 10000 USD+\n" + "Wallet link plus TX link\n\n" + "Commands:\n" + "/status Full price volume buys sells\n" + "/stop Pause alerts\n" + "/start Resume alerts\n\n" + "Mint: " + FINU_MINT;
+    const welcome = "WELCOME TO FOX INU BOT\n\n" + "Tracking Fox Inu FINU on Solana\n\n" + "Price Now: $" + price.toFixed(6) + "\n" + "Market Cap: " + fmt(pair.fdv) + "\n" + "Liquidity: " + fmt(pair.liquidity.usd) + "\n" + "Volume 24h: " + fmt(pair.volume.h24) + "\n" + "Buys 24h: " + pair.txns.h24.buys + " | Sells: " + pair.txns.h24.sells + "\n\n" + "You will get:\n" + "Alert for EVERY new buy\n" + "WHALE tag if wallet holds 10000 USD+\n" + "Wallet link plus TX link\n\n" + "Commands:\n" + "/status Full price volume buys sells\n" + "/ca Show contract address\n" + "/start Resume alerts";
     await ctx.reply(welcome);
+    await ctx.replyWithHTML("Tap CA below to copy:\n<code>" + FINU_MINT + "</code>");
   } catch (e) {
-    await ctx.reply("FINU Tracker ON. Use /status for price.");
+    await ctx.reply("WELCOME TO FOX INU BOT. Use /status for price.");
   }
 });
 bot.command("status", async (ctx) => {
+  chatIds.add(ctx.chat.id);
   await sendStatus(ctx);
 });
-bot.command("stop", (ctx) => {
-  chatId = null;
-  ctx.reply("Stopped. Send /start to resume.");
+bot.command("ca", async (ctx) => {
+  await ctx.replyWithHTML("FOX INU CA - Tap to copy:\n<code>" + FINU_MINT + "</code>");
+});
+bot.on("new_chat_members", async (ctx) => {
+  chatIds.add(ctx.chat.id);
+  const members = ctx.message.new_chat_members || [];
+  for (let i = 0; i < members.length; i++) {
+    const name = members[i].first_name || "Friend";
+    await ctx.reply("WELCOME TO FOX INU BOT, " + name + " - Type /ca for contract, /status for price.");
+  }
 });
 bot.launch();
 console.log("Bot running");
