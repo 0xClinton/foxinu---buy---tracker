@@ -31,7 +31,7 @@ async function sendCA(ctx) {
   await ctx.replyWithHTML("FOX INU CA - Tap to copy:\n<code>" + FINU_MINT + "</code>");
 }
 function getRaidText() {
-  return "FOX INU - $FINU IS WAKING UP\n\n" + "The Fox is out. The pack is growing. Early is still early.\n\n" + "Why FINU:\n" + "- Real community, real momentum\n" + "- Low cap, high upside\n" + "- Active buy alerts, whale tracking\n" + "- Built for the Solana season\n\n" + "Join the pack before it runs.\n\n" + "CA: " + FINU_MINT + "\n" + "Chart: https://dexscreener.com/solana/" + FINU_MINT + "\n" + "Buy: https://jup.ag/swap/SOL-" + FINU_MINT;
+  return "FOX INU $FINU - THE FOX IS LOOSE\n\n" + "You are still early. The pack is forming. The chart has not even started.\n\n" + "This is not another dead meme. This is a MOVEMENT.\n\n" + "Why apes are buying FINU:\n" + "- Fox meta is next. Dogs had their run.\n" + "- Low cap = room to run 10x, 50x, 100x\n" + "- Whales are watching. Buys are printing.\n" + "- Community is loud, active, and hungry\n\n" + "You can watch it pump. Or you can BE the pump.\n\n" + "APE IN NOW. JOIN THE PACK.\n\n" + "CA: " + FINU_MINT + "\n" + "Chart: https://dexscreener.com/solana/" + FINU_MINT + "\n" + "Buy: https://jup.ag/swap/SOL-" + FINU_MINT;
 }
 async function getWallet(wallet) {
   try {
