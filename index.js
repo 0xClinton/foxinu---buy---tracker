@@ -43,7 +43,7 @@ async function sendStatus(ctx) {
     if (cachedPair) {
       const pair = cachedPair;
       const price = parseFloat(pair.priceUsd);
-      await ctx.reply("FOX INU FINU Price (cached)\n\nPrice: $" + price.toFixed(6) + "\nMarket Cap: " + fmt(pair.fdv));
+      await ctx.reply("FOX INU FINU Price\n\nPrice: $" + price.toFixed(6) + "\nMarket Cap: " + fmt(pair.fdv));
     } else {
       await ctx.reply("Busy now, try again in 10s.");
     }
