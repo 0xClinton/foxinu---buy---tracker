@@ -21,11 +21,17 @@ async function sendStatus(ctx) {
   try {
     const pair = await getPair();
     const price = parseFloat(pair.priceUsd);
-    const msg = "FOX INU FINU Full Status\n\n" + "Price: $" + price.toFixed(6) + "\n" + "1h: " + pair.priceChange.h1.toFixed(2) + "% | 24h: " + pair.priceChange.h24.toFixed(2) + "%\n\n" + "Market Cap: " + fmt(pair.fdv) + "\n" + "Liquidity: " + fmt(pair.liquidity.usd) + "\n" + "Volume 24h: " + fmt(pair.volume.h24) + "\n" + "Buys 24h: " + pair.txns.h24.buys + " | Sells 24h: " + pair.txns.h24.sells + "\n" + "Buys 1h: " + pair.txns.h1.buys + " | Sells 1h: " + pair.txns.h1.sells + "\n\n" + "Whale Alert: Wallets holding 10000 USD+\n" + "Alerts: ALL buys";
+    const msg = "FOX INU FINU Price\n\n" + "Price: $" + price.toFixed(6) + "\n" + "1h: " + pair.priceChange.h1.toFixed(2) + "% | 24h: " + pair.priceChange.h24.toFixed(2) + "%\n\n" + "Market Cap: " + fmt(pair.fdv) + "\n" + "Liquidity: " + fmt(pair.liquidity.usd) + "\n" + "Volume 24h: " + fmt(pair.volume.h24) + "\n" + "Buys 24h: " + pair.txns.h24.buys + " | Sells 24h: " + pair.txns.h24.sells;
     await ctx.reply(msg);
   } catch (e) {
     ctx.reply("Cant fetch now, try again in 30s.");
   }
+}
+async function sendCA(ctx) {
+  await ctx.replyWithHTML("FOX INU CA - Tap to copy:\n<code>" + FINU_MINT + "</code>");
+}
+function getRaidText() {
+  return "FOX INU - $FINU IS WAKING UP\n\n" + "The Fox is out. The pack is growing. Early is still early.\n\n" + "Why FINU:\n" + "- Real community, real momentum\n" + "- Low cap, high upside\n" + "- Active buy alerts, whale tracking\n" + "- Built for the Solana season\n\n" + "Join the pack before it runs.\n\n" + "CA: " + FINU_MINT + "\n" + "Chart: https://dexscreener.com/solana/" + FINU_MINT + "\n" + "Buy: https://jup.ag/swap/SOL-" + FINU_MINT;
 }
 async function getWallet(wallet) {
   try {
@@ -79,7 +85,7 @@ bot.start(async (ctx) => {
   try {
     const pair = await getPair();
     const price = parseFloat(pair.priceUsd);
-    const welcome = "WELCOME TO FOX INU BOT\n\n" + "Tracking Fox Inu FINU on Solana\n\n" + "Price Now: $" + price.toFixed(6) + "\n" + "Market Cap: " + fmt(pair.fdv) + "\n" + "Liquidity: " + fmt(pair.liquidity.usd) + "\n" + "Volume 24h: " + fmt(pair.volume.h24) + "\n" + "Buys 24h: " + pair.txns.h24.buys + " | Sells: " + pair.txns.h24.sells + "\n\n" + "You will get:\n" + "Alert for EVERY new buy\n" + "WHALE tag if wallet holds 10000 USD+\n" + "Wallet link plus TX link\n\n" + "Commands:\n" + "/status Full price volume buys sells\n" + "/ca Show contract address\n" + "/start Resume alerts";
+    const welcome = "WELCOME TO FOX INU BOT\n\n" + "Tracking Fox Inu FINU on Solana\n\n" + "Price Now: $" + price.toFixed(6) + "\n" + "Market Cap: " + fmt(pair.fdv) + "\n" + "Liquidity: " + fmt(pair.liquidity.usd) + "\n" + "Volume 24h: " + fmt(pair.volume.h24) + "\n" + "Buys 24h: " + pair.txns.h24.buys + " | Sells: " + pair.txns.h24.sells + "\n\n" + "Commands:\n" + "/status Price\n" + "/price Price\n" + "/ca Contract\n" + "/raid Shill text";
     await ctx.reply(welcome);
     await ctx.replyWithHTML("Tap CA below to copy:\n<code>" + FINU_MINT + "</code>");
   } catch (e) {
@@ -90,15 +96,51 @@ bot.command("status", async (ctx) => {
   chatIds.add(ctx.chat.id);
   await sendStatus(ctx);
 });
+bot.command("price", async (ctx) => {
+  chatIds.add(ctx.chat.id);
+  await sendStatus(ctx);
+});
 bot.command("ca", async (ctx) => {
-  await ctx.replyWithHTML("FOX INU CA - Tap to copy:\n<code>" + FINU_MINT + "</code>");
+  await sendCA(ctx);
+});
+bot.command("raid", async (ctx) => {
+  await ctx.reply(getRaidText());
 });
 bot.on("new_chat_members", async (ctx) => {
   chatIds.add(ctx.chat.id);
   const members = ctx.message.new_chat_members || [];
   for (let i = 0; i < members.length; i++) {
     const name = members[i].first_name || "Friend";
-    await ctx.reply("WELCOME TO FOX INU BOT, " + name + " - Type /ca for contract, /status for price.");
+    const welcome = "WELCOME TO FOX INU, " + name + "\n\n" + "You just joined the pack. The Fox is awake.\n\n" + "What to do first:\n" + "1. Tap /ca to copy contract\n" + "2. Type /price to see live price\n" + "3. Stay active - early pack gets rewarded\n\n" + "No DM first rule: Admins will NEVER DM you first. Beware of fakes.\n\n" + "Type /raid to help shill FINU.";
+    await ctx.reply(welcome);
+  }
+});
+bot.on("text", async (ctx) => {
+  const text = (ctx.message.text || "").toLowerCase();
+  const chatType = ctx.chat.type;
+  if (chatType === "group" || chatType === "supergroup") {
+    chatIds.add(ctx.chat.id);
+    const hasLink = text.includes("http") || text.includes("t.me/") || text.includes("www.");
+    if (hasLink) {
+      try {
+        const member = await ctx.telegram.getChatMember(ctx.chat.id, ctx.from.id);
+        const isAdmin = member.status === "administrator" || member.status === "creator";
+        const isBot = ctx.from.is_bot;
+        if (!isAdmin && !isBot) {
+          await ctx.deleteMessage();
+          await ctx.reply("Links are not allowed here, " + (ctx.from.first_name || "friend") + ". Please ask an admin first. No scam links.");
+          return;
+        }
+      } catch (e) {}
+    }
+    if (text === "ca" || text === "contract" || text === "address" || text === "what is ca" || text.includes("send ca") || text.includes("drop ca")) {
+      await sendCA(ctx);
+      return;
+    }
+    if (text === "price" || text === "what is price" || text === "how much") {
+      await sendStatus(ctx);
+      return;
+    }
   }
 });
 bot.launch();
